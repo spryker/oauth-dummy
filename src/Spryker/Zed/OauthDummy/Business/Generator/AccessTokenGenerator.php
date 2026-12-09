@@ -31,34 +31,46 @@ class AccessTokenGenerator implements AccessTokenGeneratorInterface
     public function generateAccessToken(
         AccessTokenRequestTransfer $accessTokenRequestTransfer
     ): AccessTokenResponseTransfer {
+        /** @var non-empty-string $pathToPrivateKey */
+        $pathToPrivateKey = $this->oauthDummyConfig->getPathToPrivateKey();
+        /** @var non-empty-string $pathToPublicKey */
+        $pathToPublicKey = $this->oauthDummyConfig->getPathToPublicKey();
+        /** @var non-empty-string $subject */
+        $subject = $this->oauthDummyConfig->getSubject();
+
         $configuration = Configuration::forAsymmetricSigner(
             new Sha256(),
-            InMemory::file($this->oauthDummyConfig->getPathToPrivateKey()),
-            InMemory::file($this->oauthDummyConfig->getPathToPublicKey()),
+            InMemory::file($pathToPrivateKey),
+            InMemory::file($pathToPublicKey),
         );
 
         $expiredAt = (new DateTimeImmutable())
             ->add(new DateInterval(sprintf('PT%sS', $this->oauthDummyConfig->getExpiresIn())));
 
         $tokenBuilder = $configuration->builder()
-            ->relatedTo($this->oauthDummyConfig->getSubject())
+            ->relatedTo($subject)
             ->issuedAt(new DateTimeImmutable())
             ->expiresAt($expiredAt);
 
         if ($accessTokenRequestTransfer->getAccessTokenRequestOptions()) {
             if ($accessTokenRequestTransfer->getAccessTokenRequestOptions()->getAudience()) {
-                $tokenBuilder->permittedFor($accessTokenRequestTransfer->getAccessTokenRequestOptions()->getAudience());
+                $tokenBuilder = $tokenBuilder->permittedFor($accessTokenRequestTransfer->getAccessTokenRequestOptions()->getAudience());
             }
             if ($accessTokenRequestTransfer->getAccessTokenRequestOptions()->getStoreReference()) {
-                $tokenBuilder->withClaim(
-                    $this->oauthDummyConfig->getStoreReferenceKey(),
+                /** @var non-empty-string $storeReferenceKey */
+                $storeReferenceKey = $this->oauthDummyConfig->getStoreReferenceKey();
+                $tokenBuilder = $tokenBuilder->withClaim(
+                    $storeReferenceKey,
                     $accessTokenRequestTransfer->getAccessTokenRequestOptions()->getStoreReference(),
                 );
             }
         }
 
-        foreach ($this->oauthDummyConfig->getAccessTokenCustomClaims() as $name => $value) {
-            $tokenBuilder->withClaim($name, $value);
+        /** @var array<non-empty-string, string> $accessTokenCustomClaims */
+        $accessTokenCustomClaims = $this->oauthDummyConfig->getAccessTokenCustomClaims();
+
+        foreach ($accessTokenCustomClaims as $name => $value) {
+            $tokenBuilder = $tokenBuilder->withClaim($name, $value);
         }
 
         $token = $tokenBuilder->getToken($configuration->signer(), $configuration->signingKey());
